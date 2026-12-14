@@ -207,3 +207,10 @@ def test_answers_use_a_low_temperature_and_the_built_messages():
 
     assert create.call_args.kwargs["temperature"] <= 0.3
     assert create.call_args.kwargs["messages"] == backend.build_messages("q", [_chunk(1, 0.9)])
+
+
+def test_guided_tools_add_their_instructions_to_the_students_own():
+    for mode, instructions in backend.MODE_INSTRUCTIONS.items():
+        system = backend.build_messages("q", [], system_prompt="RULES", mode=mode)[0]["content"]
+        assert system == f"RULES\n\n{instructions}"
+    assert backend.build_messages("q", [], system_prompt="RULES")[0]["content"] == "RULES"

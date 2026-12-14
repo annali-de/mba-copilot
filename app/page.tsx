@@ -20,6 +20,7 @@ import DocumentTree from './components/DocumentTree';
 import PasswordGate from './components/PasswordGate';
 import SetupDiagnostics from './components/SetupDiagnostics';
 import SettingsModal, { loadSettings } from './components/SettingsModal';
+import ToolModal, { TOOLS, type ToolMode } from './components/ToolModal';
 import type {
   ChatResponse,
   ChatSettings,
@@ -138,6 +139,7 @@ export default function Home() {
   const [sidebarWidth, setSidebarWidth] = useState(320); // Default 320px (was w-80 = 20rem = 320px)
   const [isResizing, setIsResizing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tool, setTool] = useState<ToolMode | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsResult | null>(null);
   const [settings, setSettings] = useState<ChatSettings>(DEFAULT_SETTINGS);
@@ -249,17 +251,19 @@ export default function Home() {
     }
   }, [error]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim() || isLoading) return;
+  // `mode` is set by the two guided tools: the text is still what gets searched for, and
+  // the chat shows the tool's name in front of it.
+  const sendMessage = async (text: string, mode?: ToolMode) => {
+    if (!text.trim() || isLoading) return;
     // undefined searches every document, [] none, and null means the document list
     // hasn't loaded, so the ticks can't be honoured yet (see lib/selection.ts).
     const scope = retrievalScope(selectedDocIds, documents.map((d) => d.id), documentsLoaded);
     if (scope === null) return;
 
-    const userMessage = input.trim();
-    setInput('');
-    setMessages((prev) => [...prev, { role: 'user', content: userMessage }]);
+    const userMessage = text.trim();
+    if (!mode) setInput('');
+    const shown = mode ? `${TOOLS[mode].title}: ${userMessage}` : userMessage;
+    setMessages((prev) => [...prev, { role: 'user', content: shown }]);
     setIsLoading(true);
     setError(null);
 
@@ -272,6 +276,7 @@ export default function Home() {
           history: messages.map(({ role, content }) => ({ role, content })), // Only send role and content, not sources
           settings: settings,
           document_ids: scope,
+          mode,
         }),
       });
 
@@ -303,6 +308,11 @@ export default function Home() {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void sendMessage(input);
   };
 
   const processFiles = useCallback(async (files: File[]) => {
@@ -746,6 +756,18 @@ export default function Home() {
           onSave={setSettings}
         />
 
+        {tool && (
+          <ToolModal
+            mode={tool}
+            onClose={() => setTool(null)}
+            onSubmit={(text) => {
+              const mode = tool;
+              setTool(null);
+              void sendMessage(text, mode);
+            }}
+          />
+        )}
+
         {/* Sidebar */}
         <aside
           className="bg-white border-r border-slate-200 flex flex-col overflow-hidden flex-shrink-0 relative"
@@ -899,6 +921,21 @@ export default function Home() {
                 )}
               </div>
             </div>
+            {(Object.keys(TOOLS) as ToolMode[]).map((mode) => {
+              const Icon = TOOLS[mode].icon;
+              return (
+                <button
+                  key={mode}
+                  onClick={() => setTool(mode)}
+                  disabled={isLoading || !documentsLoaded}
+                  className="p-2 hover:bg-slate-100 rounded-lg transition-colors disabled:opacity-50"
+                  title={TOOLS[mode].title}
+                  aria-label={TOOLS[mode].title}
+                >
+                  <Icon className="w-5 h-5 text-slate-600" />
+                </button>
+              );
+            })}
             <button
               onClick={handleNewChat}
               className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
@@ -927,6 +964,25 @@ export default function Home() {
                   Upload your course materials and ask questions. I&apos;ll help you understand
                   concepts, summarize readings, and prepare for discussions.
                 </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+                  {(Object.keys(TOOLS) as ToolMode[]).map((mode) => {
+                    const Icon = TOOLS[mode].icon;
+                    return (
+                      <button
+                        key={mode}
+                        onClick={() => setTool(mode)}
+                        disabled={isLoading || !documentsLoaded}
+                        className="p-4 text-left bg-white border border-columbia-300 rounded-lg hover:bg-columbia-50 transition-colors disabled:opacity-50"
+                      >
+                        <span className="flex items-center gap-2 font-semibold text-slate-800">
+                          <Icon className="w-4 h-4 text-columbia-500" />
+                          {TOOLS[mode].title}
+                        </span>
+                        <span className="block mt-1 text-sm text-slate-600">{TOOLS[mode].summary}</span>
+                      </button>
+                    );
+                  })}
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {suggestedQuestions.map((q, i) => (
                     <button

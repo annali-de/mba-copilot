@@ -16,7 +16,7 @@ import re
 import string
 import time
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Annotated, Any, cast
+from typing import TYPE_CHECKING, Annotated, Any, Literal, cast
 from urllib.parse import urlparse
 
 import fitz  # PyMuPDF
@@ -685,6 +685,21 @@ def _defused(text: str) -> str:
     return _EXCERPTS_TAG.sub("[excerpts tag]", text)
 
 
+# Extra instructions for the two guided tools, added after the student's own instructions.
+MODE_INSTRUCTIONS = {
+    "refresher": """\
+This request is a five-minute refresher before a meeting. The question is the topic. Answer
+under these headings: Key ideas, Formulas (write "None for this topic" if there are none),
+Common mistakes, and Questions you might be asked. Keep it readable in five minutes. Name the
+source of what comes from the excerpts, and label anything else as general knowledge.""",
+    "apply": """\
+This request describes a real situation the person faces at work. Answer under these
+headings: The core issue, Frameworks from your courses (only ones the excerpts support, each
+with its source, and how it applies here), Recommended approach, Risks and trade-offs, and
+What you still need to find out. Label anything not from the excerpts as general knowledge.""",
+}
+
+
 def build_messages(
     question: str,
     excerpts: list[dict[str, Any]],
@@ -693,6 +708,7 @@ def build_messages(
     system_prompt: str | None = None,
     weak_matches: bool = False,
     nothing_selected: bool = False,
+    mode: str | None = None,
 ) -> list[dict[str, str]]:
     """The chat messages for one question.
 
@@ -704,7 +720,10 @@ def build_messages(
     ``nothing_selected`` says the student unticked every document, so none were searched;
     otherwise no excerpts means the documents searched held none.
     """
-    messages = [{"role": "system", "content": system_prompt or DEFAULT_SYSTEM_PROMPT}]
+    instructions = system_prompt or DEFAULT_SYSTEM_PROMPT
+    if mode in MODE_INSTRUCTIONS:
+        instructions = f"{instructions}\n\n{MODE_INSTRUCTIONS[mode]}"
+    messages = [{"role": "system", "content": instructions}]
     messages += [
         {"role": str(m["role"]), "content": str(m["content"])}
         for m in history or []
@@ -751,6 +770,7 @@ def generate_answer(
     system_prompt: str | None = None,
     weak_matches: bool = False,
     nothing_selected: bool = False,
+    mode: str | None = None,
 ) -> str:
     """Answer one question from these excerpts with the chat model."""
     messages = build_messages(
@@ -760,12 +780,13 @@ def generate_answer(
         system_prompt=system_prompt,
         weak_matches=weak_matches,
         nothing_selected=nothing_selected,
+        mode=mode,
     )
     response = get_openai().chat.completions.create(
         model=chat_model or config.CHAT_MODEL,
         messages=cast("list[ChatCompletionMessageParam]", messages),
         temperature=0.3,  # Low: answers should stay close to the documents.
-        max_tokens=1000,
+        max_tokens=1500 if mode else 1000,  # The guided tools have several sections.
     )
     return response.choices[0].message.content or ""
 
@@ -791,6 +812,7 @@ class ChatRequest(BaseModel):
     history: list[dict[str, Any]] | None = None
     settings: ChatSettings | None = None
     document_ids: list[str] | None = None
+    mode: Literal["refresher", "apply"] | None = None  # A guided tool; None is ordinary chat
 
 
 class ChatResponse(BaseModel):
@@ -851,6 +873,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
             system_prompt=settings.system_prompt,
             weak_matches=weak,
             nothing_selected=nothing_selected,
+            mode=request.mode,
         )
 
         # Return sources from context_chunks (what was actually used)
