@@ -726,7 +726,7 @@ export default function Home() {
     <PasswordGate>
       <div className="flex flex-col h-screen">
         {diagnostics && !diagnostics.ok && <SetupDiagnostics result={diagnostics} />}
-        <div className="flex flex-1 min-h-0 bg-slate-50">
+        <div className="flex flex-1 min-h-0 bg-slate-50 wine-bg">
         {/* Error Banner */}
         {error && (
           <div className="fixed top-0 left-0 right-0 z-50 bg-red-500 text-white px-4 py-2 text-center text-sm">
@@ -844,7 +844,7 @@ export default function Home() {
               onMouseDown={handleMouseDown}
               className="absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-columbia-400 transition-colors group"
               style={{
-                backgroundColor: isResizing ? '#93c5fd' : 'transparent'
+                backgroundColor: isResizing ? '#c42b42' : 'transparent'
               }}
             >
               <div className="absolute top-0 right-0 w-1 h-full group-hover:w-1 group-hover:bg-columbia-500" />
